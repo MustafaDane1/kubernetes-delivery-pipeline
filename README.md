@@ -1,85 +1,73 @@
 # kubernetes-delivery-pipeline
 
-End-to-end delivery of a small URL shortener API: code → container → CI → Kubernetes → observability.
+End-to-end delivery of a small URL shortener API: **code → container → CI → Kubernetes →
+observability**. The app is deliberately simple; the infrastructure around it is the point.
 
-> The full README (architecture, setup for Docker Compose and Kubernetes) is coming in the next stage.
+```mermaid
+flowchart LR
+    dev([git push]) --> ci[GitHub Actions<br/>test · build] -- SHA + latest --> ghcr[(GHCR)]
+    user([Browser / curl]) --> gw
 
-## Scaling and resilience tests
+    subgraph kind["Kubernetes (kind: 1 control plane + 2 workers)"]
+        gw[Envoy Gateway<br/>Gateway API] -- shortener.localhost --> api[API pods<br/>Deployment + HPA]
+        gw -- grafana.localhost --> graf[Grafana]
+        api --> pg[(PostgreSQL<br/>StatefulSet + PVC)]
+        prom[Prometheus] -- ServiceMonitor --> api
+        alloy[Alloy DaemonSet] -- pod logs --> loki[(Loki)]
+        graf --> prom & loki
+    end
 
-These tests assume the kind cluster, the app chart, the Gateway, the observability stack and
-metrics-server are installed. Open the **URL Shortener** dashboard at
-http://grafana.localhost to watch them.
-
-### 1. Horizontal Pod Autoscaler (load test)
-
-The app has a CPU-based HPA: it targets 60% of the pods' CPU request and scales between
-2 and 6 pods locally (`k8s/charts/url-shortener/values-local.yaml`).
-
-```bash
-# Terminal 1: watch the autoscaler
-kubectl get hpa -n url-shortener -w
-
-# Terminal 2: ~4.5 minute k6 load test (runs k6 in Docker, nothing to install)
-scripts/load-test.sh
+    ghcr -- image pull --> api
 ```
 
-What to expect:
+## Highlights
 
-- CPU climbs above the 60% target within the first minute and the HPA adds pods (up to 6).
-- Grafana: *CPU usage per pod* rises, *Pods: desired vs available* steps up, request rate
-  spreads across more pods while latency stays low.
-- k6 ends with its thresholds passed (`http_req_failed < 1%`, `p95 < 500ms`).
-- About a minute after the test the HPA scales back to 2 pods.
+- **CI to registry:** every app change is linted, tested and pushed to GHCR, tagged with the
+  commit SHA; manifest changes are validated separately without rebuilding the image.
+- **Own Helm chart:** probes, resource limits, hardened non-root pods, generated secrets
+  (nothing in the repo), HPA, PodDisruptionBudget and a PostgreSQL StatefulSet.
+- **Gateway API** (Envoy Gateway) as the single entry point; everything else is ClusterIP.
+- **Observability as code:** ServiceMonitor, Loki + Alloy log pipeline, provisioned Grafana
+  dashboard and Prometheus alert rules.
+- **Liveness ≠ readiness:** a database outage removes pods from traffic but never restarts them.
+- **`/metrics` stays private:** the gateway returns 404; Prometheus scrapes pods in-cluster.
 
-Reference run on a laptop: 40 virtual users, ~315 req/s, p95 latency 8.6 ms, scaled 2 → 6 pods.
+## Tech stack
 
-### 2. Self-healing (pod deletion)
+| Area | Tools |
+|---|---|
+| App | Python 3.13, Flask, gunicorn, PostgreSQL 17 |
+| Build & CI | Docker, GitHub Actions, GHCR |
+| Local development | Docker Compose |
+| Deployment | kind, Kubernetes 1.37, Helm, Gateway API (Envoy Gateway) |
+| Observability | Prometheus, Alertmanager, Grafana, Loki, Alloy, metrics-server |
+| Testing | pytest, ruff, k6 |
 
-```bash
-# Terminal 1: watch the pods
-kubectl get pods -n url-shortener -w
+## Quick start
 
-# Terminal 2: keep calling the API while a pod is deleted
-while true; do curl -s -o /dev/null -w "%{http_code}\n" http://shortener.localhost/health; sleep 0.25; done
-
-# Terminal 3: delete one API pod
-kubectl delete pod -n url-shortener \
-  $(kubectl get pods -n url-shortener -l app.kubernetes.io/name=url-shortener -o jsonpath='{.items[0].metadata.name}')
-```
-
-What to expect: the ReplicaSet immediately creates a replacement pod, which receives traffic
-once its readiness probe passes (a few seconds). Terminal 2 keeps printing `200`: the other
-replica serves all requests in the meantime.
-
-### 3. Database restart (data persistence)
+**Local development** (app + PostgreSQL only):
 
 ```bash
-CODE=$(curl -s -X POST http://shortener.localhost/links -H "Content-Type: application/json" \
-  -d '{"url":"https://kubernetes.io"}' | sed -E 's/.*"code":"([^"]+)".*/\1/')
-kubectl delete pod -n url-shortener url-shortener-postgresql-0
-kubectl wait -n url-shortener --for=condition=Ready pod/url-shortener-postgresql-0 --timeout=120s
-curl http://shortener.localhost/links/$CODE/stats   # the link is still there
+cp .env.example .env              # set DB_PASSWORD
+docker compose up -d --build --wait
+curl localhost:8000/health
 ```
 
-What to expect: the StatefulSet recreates `url-shortener-postgresql-0` with the same
-PersistentVolumeClaim, so no data is lost. The API pods are *not* restarted (liveness does not
-depend on the database); they are briefly marked not ready and reconnect on their own.
-
-### 4. Error-rate alert
+**Kubernetes** (needs Docker, kind, kubectl, Helm; free port 80; ~5 GB RAM for Docker):
 
 ```bash
-for i in $(seq 600); do curl -s -o /dev/null http://shortener.localhost/error; curl -s -o /dev/null http://shortener.localhost/links/x/stats; sleep 0.3; done
+scripts/setup.sh                  # cluster + gateway + observability + app, ~10 min
+curl http://shortener.localhost/health
+# Grafana: http://grafana.localhost (setup.sh prints the admin password)
+scripts/load-test.sh              # watch the HPA scale out on the dashboard
+scripts/teardown.sh               # delete everything
 ```
 
-What to expect: after about 2–3 minutes `UrlShortenerHighErrorRate` fires
-(Grafana → Alerting → Alert rules, or Prometheus → Alerts via
-`kubectl port-forward -n monitoring svc/kube-prometheus-stack-prometheus 9090:9090`).
-The *Warning and error logs* panel shows the matching log lines from Loki.
+## Documentation
 
-### Notes
-
-- Switching an existing Deployment to an HPA: removing `replicas` from the manifest makes
-  Kubernetes fall back to 1 replica once, until the HPA raises it to `minReplicas` again.
-  Plan that transition (or set `replicas` to the current count first) on a live system.
-- The PostgreSQL volume uses kind's node-local storage, so the database pod cannot move to
-  another node if its node fails. Cloud clusters use network-attached disks instead.
+| Doc | Contents |
+|---|---|
+| [Setup and reference](docs/setup.md) | Repository layout, API, Compose, step-by-step Kubernetes install, CI |
+| [Testing](docs/testing.md) | Unit tests, HPA load test, self-healing, database restart, alert test |
+| [Observability](docs/observability.md) | Metrics, logs, dashboard, alerts |
+| [Design decisions](docs/design-decisions.md) | Why things are built this way, and known limitations |

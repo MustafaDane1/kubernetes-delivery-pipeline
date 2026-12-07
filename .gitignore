@@ -15,7 +15,7 @@ kubeconfig*
 k8s/charts/*/charts/
 k8s/charts/*/Chart.lock
 
-# Terraform (future AKS stage)
+# Terraform
 .terraform/
 *.tfstate
 *.tfstate.*

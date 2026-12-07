@@ -1,5 +1,5 @@
 # Default values. Environment-specific overrides live in values-<env>.yaml
-# (values-local.yaml for kind, later values-azure.yaml for AKS).
+# (values-local.yaml for the local kind cluster).
 
 # Used only when autoscaling is disabled.
 replicaCount: 3
@@ -63,7 +63,7 @@ database:
   password: ""
 
 # In-cluster PostgreSQL. Set enabled=false to use an external database
-# (e.g. a managed Azure database) and point database.host at it.
+# (e.g. a managed cloud database) and point database.host at it.
 postgresql:
   enabled: true
   image: postgres:17-alpine
