@@ -1,0 +1,14 @@
+# Keeps at least one API pod running during voluntary disruptions
+# (node drain, cluster upgrade), so the app never goes fully down for maintenance.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "url-shortener.fullname" . }}
+  labels:
+    {{- include "url-shortener.labels" . | nindent 4 }}
+    {{- include "url-shortener.selectorLabels" . | nindent 4 }}
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      {{- include "url-shortener.selectorLabels" . | nindent 6 }}

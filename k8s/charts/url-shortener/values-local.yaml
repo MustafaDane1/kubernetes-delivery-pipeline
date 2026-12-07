@@ -1,6 +1,9 @@
 # Overrides for the local kind cluster.
 
-replicaCount: 2
+autoscaling:
+  minReplicas: 2
+  maxReplicas: 6 # limited by the laptop's RAM
+  scaleDownStabilizationSeconds: 60 # scale back down quickly after a load test
 
 image:
   tag: latest

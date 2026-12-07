@@ -1,7 +1,16 @@
 # Default values. Environment-specific overrides live in values-<env>.yaml
 # (values-local.yaml for kind, later values-azure.yaml for AKS).
 
+# Used only when autoscaling is disabled.
 replicaCount: 3
+
+# CPU-based HorizontalPodAutoscaler (requires metrics-server).
+autoscaling:
+  enabled: true
+  minReplicas: 3
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 60
+  scaleDownStabilizationSeconds: 300
 
 image:
   repository: ghcr.io/mustafadane1/url-shortener

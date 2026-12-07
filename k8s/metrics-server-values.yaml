@@ -1,0 +1,9 @@
+# metrics-server: collects pod/node CPU and memory from the kubelets.
+# Needed by the HorizontalPodAutoscaler and by `kubectl top`. Chart: metrics-server/metrics-server
+#   helm install metrics-server metrics-server/metrics-server --version 3.14.0 \
+#     -n kube-system -f k8s/metrics-server-values.yaml --wait
+
+args:
+  # kind's kubelets use self-signed certificates. Local clusters only:
+  # managed clusters (e.g. AKS) ship metrics-server with proper certificates.
+  - --kubelet-insecure-tls
