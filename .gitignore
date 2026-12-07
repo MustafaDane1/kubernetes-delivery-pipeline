@@ -1,0 +1,32 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# Local secrets / environment files (never commit real credentials)
+.env
+*.env
+!*.env.example
+
+# Kubernetes / Helm
+kubeconfig*
+k8s/charts/*/charts/
+k8s/charts/*/Chart.lock
+
+# Terraform (future AKS stage)
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+
+# Local AI assistant instructions
+CLAUDE.md
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
