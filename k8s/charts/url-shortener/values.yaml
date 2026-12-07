@@ -12,6 +12,14 @@ image:
 service:
   port: 80
 
+# Expose the app through a Gateway API Gateway (external traffic entry point).
+httpRoute:
+  enabled: true
+  hostname: shortener.example.com
+  gateway:
+    name: public
+    namespace: gateway
+
 # Non-secret app settings, rendered into a ConfigMap.
 config:
   logLevel: INFO

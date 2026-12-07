@@ -7,6 +7,9 @@ image:
   # `latest` moves with every push to main, so always check the registry for a newer image.
   pullPolicy: Always
 
+httpRoute:
+  hostname: shortener.localhost # http://shortener.localhost via the kind port mapping
+
 postgresql:
   storage:
     size: 1Gi # kind's "standard" class stores data on the node's disk

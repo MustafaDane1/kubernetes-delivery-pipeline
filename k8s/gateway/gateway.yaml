@@ -1,0 +1,75 @@
+# Single entry point into the cluster, built with the Kubernetes Gateway API
+# and implemented by Envoy Gateway. Install the controller (and Gateway API CRDs) first:
+#   helm install eg oci://docker.io/envoyproxy/gateway-helm --version 1.10.0 \
+#     -n envoy-gateway-system --create-namespace --wait
+#   kubectl apply -f k8s/gateway/gateway.yaml
+#
+# Gateway API splits responsibilities:
+#   GatewayClass  - which controller implements gateways (cluster admin)
+#   Gateway       - the actual listener: ports, hostnames, who may attach routes (platform team)
+#   HTTPRoute     - routing rules to a Service; lives next to each app (app teams).
+#                   The app's route is in its Helm chart; Grafana's comes with observability.
+
+# Local (kind) tuning of the Envoy proxy that serves the Gateway.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyProxy
+metadata:
+  name: kind-proxy
+  namespace: envoy-gateway-system
+spec:
+  provider:
+    type: Kubernetes
+    kubernetes:
+      envoyService:
+        # kind has no cloud load balancer, so expose the proxy on a fixed NodePort.
+        # k8s/kind-config.yaml maps host port 80 to NodePort 30080 on the control-plane node.
+        type: NodePort
+        # The proxy pod runs on a worker, but traffic enters through the control-plane node.
+        # "Cluster" lets every node forward NodePort traffic to the proxy (the default "Local" drops it).
+        externalTrafficPolicy: Cluster
+        patch:
+          type: StrategicMerge
+          value:
+            spec:
+              ports:
+                - port: 80
+                  nodePort: 30080
+      envoyDeployment:
+        replicas: 1
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: envoy
+spec:
+  controllerName: gateway.envoyproxy.io/gatewayclass-controller
+  parametersRef:
+    group: gateway.envoyproxy.io
+    kind: EnvoyProxy
+    name: kind-proxy
+    namespace: envoy-gateway-system
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: gateway
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: public
+  namespace: gateway
+spec:
+  gatewayClassName: envoy
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 80
+      # *.localhost resolves to 127.0.0.1 in browsers and curl, so no hosts-file edits are needed:
+      # shortener.localhost -> app, grafana.localhost -> Grafana.
+      hostname: "*.localhost"
+      allowedRoutes:
+        # Routes from any namespace may attach. In a shared production cluster, restrict this
+        # with a namespace label selector.
+        namespaces:
+          from: All
