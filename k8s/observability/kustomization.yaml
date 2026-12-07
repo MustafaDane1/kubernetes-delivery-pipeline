@@ -1,0 +1,20 @@
+# Our own observability resources (the Helm charts are installed separately, see README).
+# Apply with:  kubectl apply -k k8s/observability
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: monitoring
+
+resources:
+  - alert-rules.yaml
+  - grafana-httproute.yaml
+
+# Wrap the dashboard JSON in a ConfigMap. Grafana's sidecar watches for the
+# grafana_dashboard=1 label and loads the dashboard automatically.
+configMapGenerator:
+  - name: url-shortener-dashboard
+    files:
+      - dashboards/url-shortener.json
+    options:
+      disableNameSuffixHash: true
+      labels:
+        grafana_dashboard: "1"

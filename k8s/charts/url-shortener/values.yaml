@@ -20,6 +20,11 @@ httpRoute:
     name: public
     namespace: gateway
 
+# Prometheus scraping via the Prometheus Operator (kube-prometheus-stack must be installed).
+serviceMonitor:
+  enabled: true
+  interval: 15s
+
 # Non-secret app settings, rendered into a ConfigMap.
 config:
   logLevel: INFO

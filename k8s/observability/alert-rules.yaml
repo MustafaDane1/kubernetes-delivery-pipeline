@@ -1,0 +1,33 @@
+# Alerting rules for the URL shortener, loaded by the Prometheus Operator.
+# Firing alerts show up in Prometheus (Alerts tab), Alertmanager and Grafana.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: url-shortener-alerts
+spec:
+  groups:
+    - name: url-shortener
+      rules:
+        - alert: UrlShortenerHighErrorRate
+          # Share of requests answered with 5xx over the last 5 minutes.
+          expr: |
+            sum(rate(flask_http_request_total{namespace="url-shortener", status=~"5.."}[5m]))
+              /
+            sum(rate(flask_http_request_total{namespace="url-shortener"}[5m]))
+              > 0.05
+          for: 2m
+          labels:
+            severity: warning
+          annotations:
+            summary: URL shortener error rate is above 5%
+            description: '{{ $value | humanizePercentage }} of requests failed with a 5xx status over the last 5 minutes.'
+
+        - alert: UrlShortenerDown
+          # No app pod is being scraped successfully.
+          expr: absent(up{namespace="url-shortener", job="url-shortener"} == 1)
+          for: 1m
+          labels:
+            severity: critical
+          annotations:
+            summary: No URL shortener pod is reachable by Prometheus
+            description: Prometheus has not scraped any healthy url-shortener pod for 1 minute.

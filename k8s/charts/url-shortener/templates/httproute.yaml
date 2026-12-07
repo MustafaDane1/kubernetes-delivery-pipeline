@@ -14,6 +14,19 @@ spec:
   hostnames:
     - {{ .Values.httpRoute.hostname | quote }}
   rules:
+    # /metrics is for Prometheus only, which scrapes the pods directly inside the cluster.
+    # The gateway answers it with 404 itself (Envoy Gateway filter below) instead of
+    # forwarding. The longer prefix wins over "/" regardless of rule order.
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /metrics
+      filters:
+        - type: ExtensionRef
+          extensionRef:
+            group: gateway.envoyproxy.io
+            kind: HTTPRouteFilter
+            name: {{ include "url-shortener.fullname" . }}-not-found
     - matches:
         - path:
             type: PathPrefix
@@ -21,4 +34,20 @@ spec:
       backendRefs:
         - name: {{ include "url-shortener.fullname" . }}
           port: {{ .Values.service.port }}
+---
+# Envoy Gateway extension: respond directly from the gateway without calling a backend.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: HTTPRouteFilter
+metadata:
+  name: {{ include "url-shortener.fullname" . }}-not-found
+  labels:
+    {{- include "url-shortener.labels" . | nindent 4 }}
+    {{- include "url-shortener.selectorLabels" . | nindent 4 }}
+spec:
+  directResponse:
+    statusCode: 404
+    contentType: application/json
+    body:
+      type: Inline
+      inline: '{"error": "Not Found"}'
 {{- end }}

@@ -1,0 +1,56 @@
+# Loki: log storage. Chart: grafana-community/loki
+# Monolithic mode = all Loki components in one pod, with logs on a local volume.
+# Fine for a small cluster; production setups use object storage (S3 / Azure Blob).
+
+deploymentMode: Monolithic
+
+loki:
+  auth_enabled: false # single tenant, no X-Scope-OrgID header needed
+  commonConfig:
+    replication_factor: 1
+  storage:
+    type: filesystem
+  schemaConfig:
+    configs:
+      - from: "2024-01-01"
+        store: tsdb
+        object_store: filesystem
+        schema: v13
+        index:
+          prefix: index_
+          period: 24h
+  # Delete logs older than 3 days so the volume does not fill up.
+  limits_config:
+    retention_period: 72h
+  compactor:
+    retention_enabled: true
+    delete_request_store: filesystem
+
+singleBinary:
+  replicas: 1
+  persistence:
+    size: 2Gi
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 512Mi
+
+# Components only used by the scalable modes, caching or self-testing: off to save RAM.
+read:
+  replicas: 0
+write:
+  replicas: 0
+backend:
+  replicas: 0
+gateway:
+  enabled: false
+chunksCache:
+  enabled: false
+resultsCache:
+  enabled: false
+lokiCanary:
+  enabled: false
+test:
+  enabled: false
