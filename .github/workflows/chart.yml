@@ -1,0 +1,56 @@
+# Validates the Kubernetes manifests when they change: no image build, no cluster needed.
+name: Validate Kubernetes manifests
+
+on:
+  push:
+    paths:
+      - "k8s/**"
+      - ".github/workflows/chart.yml"
+  pull_request:
+    paths:
+      - "k8s/**"
+      - ".github/workflows/chart.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: chart-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CHART: k8s/charts/url-shortener
+
+jobs:
+  validate:
+    name: Lint and render manifests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: azure/setup-helm@v5
+
+      # Chart structure and best-practice checks, with every environment's values file.
+      - name: Helm lint
+        run: |
+          helm lint "$CHART"
+          for values in "$CHART"/values-*.yaml; do
+            helm lint "$CHART" -f "$values"
+          done
+
+      # Render the templates to catch template and YAML errors that lint does not see.
+      - name: Helm template
+        run: |
+          helm template url-shortener "$CHART" > /dev/null
+          for values in "$CHART"/values-*.yaml; do
+            echo "Rendering with $values"
+            helm template url-shortener "$CHART" -f "$values" > /dev/null
+          done
+
+      # Build the observability kustomization (alert rules, Grafana route, dashboard ConfigMap)
+      # and check that the dashboard is valid JSON.
+      - name: Kustomize build and dashboard JSON
+        run: |
+          kubectl kustomize k8s/observability > /dev/null
+          jq empty k8s/observability/dashboards/*.json

@@ -1,11 +1,17 @@
 # CI: lint and test the app, then build the container image and push it to GHCR.
+# Runs only when the app or this workflow changes; Kubernetes manifests are
+# validated separately by chart.yml, without rebuilding the image.
 name: CI
 
 on:
   push:
-    paths-ignore: ["**.md"]
+    paths:
+      - "app/**"
+      - ".github/workflows/ci.yml"
   pull_request:
-    paths-ignore: ["**.md"]
+    paths:
+      - "app/**"
+      - ".github/workflows/ci.yml"
   workflow_dispatch: # allows a manual run from the Actions tab
 
 # A newer push to the same branch cancels the run that is still in progress.
