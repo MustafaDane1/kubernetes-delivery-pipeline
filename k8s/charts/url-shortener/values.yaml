@@ -1,0 +1,56 @@
+# Default values. Environment-specific overrides live in values-<env>.yaml
+# (values-local.yaml for kind, later values-azure.yaml for AKS).
+
+replicaCount: 3
+
+image:
+  repository: ghcr.io/mustafadane1/url-shortener
+  # Deploy an immutable commit-SHA tag produced by CI, e.g. --set image.tag=<sha>.
+  tag: latest
+  pullPolicy: IfNotPresent
+
+service:
+  port: 80
+
+# Non-secret app settings, rendered into a ConfigMap.
+config:
+  logLevel: INFO
+  gunicornThreads: 4
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 256Mi
+
+probes:
+  # Readiness checks the database: a pod without DB access gets no traffic.
+  readinessPath: /health
+  # Liveness only checks the process: a DB outage must not restart every app pod.
+  livenessPath: /health/live
+
+database:
+  host: "" # empty = the in-cluster PostgreSQL service below
+  port: 5432
+  name: shortener
+  user: shortener
+  # Leave empty: a random password is generated on first install and kept on upgrades.
+  # Never commit a real password here.
+  password: ""
+
+# In-cluster PostgreSQL. Set enabled=false to use an external database
+# (e.g. a managed Azure database) and point database.host at it.
+postgresql:
+  enabled: true
+  image: postgres:17-alpine
+  storage:
+    size: 5Gi
+    storageClass: "" # empty = cluster default
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 512Mi

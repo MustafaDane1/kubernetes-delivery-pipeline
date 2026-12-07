@@ -1,0 +1,12 @@
+# Overrides for the local kind cluster.
+
+replicaCount: 2
+
+image:
+  tag: latest
+  # `latest` moves with every push to main, so always check the registry for a newer image.
+  pullPolicy: Always
+
+postgresql:
+  storage:
+    size: 1Gi # kind's "standard" class stores data on the node's disk

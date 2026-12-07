@@ -1,0 +1,8 @@
+URL shortener deployed to namespace "{{ .Release.Namespace }}".
+
+Check the pods:
+  kubectl get pods -n {{ .Release.Namespace }}
+
+Reach the API without a gateway (port-forward to the ClusterIP service):
+  kubectl port-forward -n {{ .Release.Namespace }} svc/{{ include "url-shortener.fullname" . }} 8080:{{ .Values.service.port }}
+  curl http://localhost:8080/health

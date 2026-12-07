@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "url-shortener.fullname" . }}
+  labels:
+    {{- include "url-shortener.labels" . | nindent 4 }}
+    {{- include "url-shortener.selectorLabels" . | nindent 4 }}
+spec:
+  type: ClusterIP # only reachable inside the cluster; external traffic comes via the Gateway
+  selector:
+    {{- include "url-shortener.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ .Values.service.port }}
+      targetPort: http

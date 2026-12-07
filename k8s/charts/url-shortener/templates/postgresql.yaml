@@ -1,0 +1,85 @@
+{{- if .Values.postgresql.enabled }}
+# Single-replica PostgreSQL. A StatefulSet gives the pod a stable name and its own
+# PersistentVolumeClaim, which is re-attached when the pod is recreated.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "url-shortener.postgresqlName" . }}
+  labels:
+    {{- include "url-shortener.labels" . | nindent 4 }}
+    {{- include "url-shortener.postgresqlSelectorLabels" . | nindent 4 }}
+spec:
+  # Headless: DNS resolves straight to the pod IP. Fine for a single replica.
+  clusterIP: None
+  selector:
+    {{- include "url-shortener.postgresqlSelectorLabels" . | nindent 4 }}
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: postgres
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "url-shortener.postgresqlName" . }}
+  labels:
+    {{- include "url-shortener.labels" . | nindent 4 }}
+    {{- include "url-shortener.postgresqlSelectorLabels" . | nindent 4 }}
+spec:
+  serviceName: {{ include "url-shortener.postgresqlName" . }}
+  replicas: 1 # never scale up: plain PostgreSQL does not replicate by itself
+  selector:
+    matchLabels:
+      {{- include "url-shortener.postgresqlSelectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "url-shortener.labels" . | nindent 8 }}
+        {{- include "url-shortener.postgresqlSelectorLabels" . | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: postgresql
+          image: {{ .Values.postgresql.image }}
+          ports:
+            - name: postgres
+              containerPort: 5432
+          env:
+            - name: POSTGRES_DB
+              value: {{ .Values.database.name | quote }}
+            - name: POSTGRES_USER
+              value: {{ .Values.database.user | quote }}
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "url-shortener.fullname" . }}-db
+                  key: password
+            # Subdirectory, because some volume types put a lost+found folder in the mount root.
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\""]
+            periodSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\""]
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          resources:
+            {{- toYaml .Values.postgresql.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        {{- with .Values.postgresql.storage.storageClass }}
+        storageClassName: {{ . }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.postgresql.storage.size }}
+{{- end }}
